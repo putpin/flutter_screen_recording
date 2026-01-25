@@ -235,10 +235,10 @@ class FlutterScreenRecordingPlugin :
     }
 
     private fun getOutputFile(): String {
-        // Save to public Movies/screen_recording directory
+        // Save to public Movies/Viz directory
         val moviesDir = File(
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
-            "screen_recording"
+            "Viz"
         )
         if (!moviesDir.exists()) {
             val created = moviesDir.mkdirs()
