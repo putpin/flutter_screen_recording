@@ -92,18 +92,40 @@ class FlutterScreenRecordingPlugin :
                             mMediaProjectionCallback = MediaProjectionCallback()
                             mMediaProjection = mProjectionManager.getMediaProjection(resultCode, data!!)
                             mMediaProjection?.registerCallback(mMediaProjectionCallback!!, null)
+                            Log.d("ScreenRecorder", "MediaProjection initialized")
                             
-                            // Now setup MediaRecorder with MediaProjection available
+                            // Setup MediaRecorder with MediaProjection available
                             startRecordScreen()
+                            Log.d("ScreenRecorder", "MediaRecorder setup complete")
                             
                             // Create VirtualDisplay with MediaRecorder's surface
                             mVirtualDisplay = createVirtualDisplay()
+                            if (mVirtualDisplay == null) {
+                                throw Exception("Failed to create VirtualDisplay")
+                            }
+                            Log.d("ScreenRecorder", "VirtualDisplay created")
+                            
+                            // NOW start recording after VirtualDisplay is ready
+                            mMediaRecorder?.start()
+                            Log.d("ScreenRecorder", "✅ Recording started successfully!")
+                            
                             _result.success(true)
 
                         } catch (e: Throwable) {
+                            Log.e("ScreenRecordingPlugin", "Failed to start recording: ${e.message}", e)
                             e.message?.let {
                                 Log.e("ScreenRecordingPlugin", it)
                             }
+                            
+                            // Cleanup on error
+                            mMediaRecorder?.reset()
+                            mMediaRecorder?.release()
+                            mMediaRecorder = null
+                            mVirtualDisplay?.release()
+                            mVirtualDisplay = null
+                            mMediaProjection?.stop()
+                            mMediaProjection = null
+                            
                             _result.success(false)
                         }
                     }
@@ -300,13 +322,14 @@ class FlutterScreenRecordingPlugin :
             mMediaRecorder?.prepare()
             Log.d("ScreenRecorder", "MediaRecorder prepared successfully")
             
-            mMediaRecorder?.start()
-            Log.d("ScreenRecorder", "MediaRecorder started recording")
+            // DON'T start() here - wait for VirtualDisplay to be created first
+            Log.d("ScreenRecorder", "MediaRecorder ready, waiting for VirtualDisplay...")
 
         } catch (e: Exception) {
             Log.e("ScreenRecorder", "Error in startRecordScreen: ${e.message}", e)
             println("Error startRecordScreen")
             println(e.message)
+            throw e  // Re-throw to prevent continuing with broken recorder
         }
 
     }
@@ -326,8 +349,12 @@ class FlutterScreenRecordingPlugin :
             // Stop and release MediaRecorder properly
             mMediaRecorder?.apply {
                 try {
+                    // Only stop if recorder is in a valid state
                     stop()
                     Log.d("ScreenRecorder", "MediaRecorder stopped")
+                } catch (e: IllegalStateException) {
+                    Log.e("ScreenRecorder", "MediaRecorder was not in recording state: ${e.message}")
+                    // This means recording never started properly
                 } catch (e: Exception) {
                     Log.e("ScreenRecorder", "Error stopping recorder: ${e.message}")
                 }
@@ -356,17 +383,15 @@ class FlutterScreenRecordingPlugin :
                     Log.d("ScreenRecorder", "   Path: $path")
                     Log.d("ScreenRecorder", "   Size: ${fileSize / 1024 / 1024} MB (${fileSize} bytes)")
                     Log.d("ScreenRecorder", "   Can read: ${file.canRead()}")
-                    Log.d("ScreenRecorder", "   Parent: ${file.parentFile?.absolutePath}")
-                    Log.d("ScreenRecorder", "   Parent exists: ${file.parentFile?.exists()}")
                     
                     if (fileSize == 0L) {
-                        Log.e("ScreenRecorder", "⚠️ Warning: Video file size is 0 bytes!")
+                        Log.e("ScreenRecorder", "⚠️ Warning: Video file size is 0 bytes - recording may have failed")
                     }
                 } else {
                     Log.e("ScreenRecorder", "❌ Video file does not exist: $path")
+                    Log.e("ScreenRecorder", "   This usually means MediaRecorder never started recording")
                     Log.e("ScreenRecorder", "   Parent: ${file.parentFile?.absolutePath}")
                     Log.e("ScreenRecorder", "   Parent exists: ${file.parentFile?.exists()}")
-                    Log.e("ScreenRecorder", "   Parent writable: ${file.parentFile?.canWrite()}")
                     
                     // List files in parent directory
                     file.parentFile?.listFiles()?.forEach { f ->
@@ -385,13 +410,28 @@ class FlutterScreenRecordingPlugin :
 
     private fun createVirtualDisplay(): VirtualDisplay? {
         try {
+            val surface = mMediaRecorder?.surface
+            if (surface == null) {
+                Log.e("ScreenRecorder", "MediaRecorder surface is null!")
+                return null
+            }
+            
+            Log.d("ScreenRecorder", "Creating VirtualDisplay: ${mDisplayWidth}x${mDisplayHeight} @ ${mScreenDensity}dpi")
+            
             return mMediaProjection?.createVirtualDisplay(
-                "MainActivity", mDisplayWidth, mDisplayHeight, mScreenDensity,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, mMediaRecorder?.surface, null, null
-            )
+                "FlutterScreenRecording", 
+                mDisplayWidth, 
+                mDisplayHeight, 
+                mScreenDensity,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, 
+                surface, 
+                null, 
+                null
+            )?.also {
+                Log.d("ScreenRecorder", "VirtualDisplay created successfully")
+            }
         } catch (e: Exception) {
-            println("createVirtualDisplay err")
-            println(e.message)
+            Log.e("ScreenRecorder", "createVirtualDisplay error: ${e.message}", e)
             return null
         }
     }
