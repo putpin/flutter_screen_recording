@@ -235,12 +235,18 @@ class FlutterScreenRecordingPlugin :
     }
 
     private fun getOutputFile(): String {
+        // Save to public Movies/screen_recording directory
         val moviesDir = File(
-            pluginBinding!!.applicationContext.getExternalFilesDir(Environment.DIRECTORY_MOVIES),
-            ""
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
+            "screen_recording"
         )
-        if (!moviesDir.exists()) moviesDir.mkdirs()
-        return File(moviesDir, "$videoName.mp4").absolutePath
+        if (!moviesDir.exists()) {
+            val created = moviesDir.mkdirs()
+            Log.d(TAG, "Created directory: ${moviesDir.absolutePath}, success: $created")
+        }
+        val outputFile = File(moviesDir, "$videoName.mp4")
+        Log.d(TAG, "Output file: ${outputFile.absolutePath}")
+        return outputFile.absolutePath
     }
 
     // ==================== Simple MediaRecorder (for MIC audio) ====================
