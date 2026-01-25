@@ -20,6 +20,7 @@ import android.util.DisplayMetrics
 import android.util.Log
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import java.io.File
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.MethodChannel.MethodCallHandler
@@ -231,13 +232,24 @@ class FlutterScreenRecordingPlugin :
             }
 
             try {
-                mFileName = if (Environment.getExternalStorageState() == Environment.MEDIA_MOUNTED) {
-                    pluginBinding!!.applicationContext.externalCacheDir?.absolutePath
+                // Save to public Movies directory for easy sharing
+                val moviesDir = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    // Android 10+ use MediaStore or app-specific directory
+                    File(pluginBinding!!.applicationContext.getExternalFilesDir(Environment.DIRECTORY_MOVIES), "")
                 } else {
-                    pluginBinding!!.applicationContext.cacheDir?.absolutePath
+                    // Before Android 10, use public Movies directory
+                    File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "Vindio")
                 }
-                mFileName += "/$videoName.mp4"
+                
+                // Create directory if it doesn't exist
+                if (!moviesDir.exists()) {
+                    moviesDir.mkdirs()
+                }
+                
+                mFileName = File(moviesDir, "$videoName.mp4").absolutePath
+                Log.d("ScreenRecorder", "Saving video to: $mFileName")
             } catch (e: IOException) {
+                Log.e("ScreenRecorder", "Error creating file path: ${e.message}")
                 println("Error creating name")
                 return
             }
@@ -291,12 +303,32 @@ class FlutterScreenRecordingPlugin :
                 audioRecord = null
             }
             
-            mMediaRecorder?.stop()
-            mMediaRecorder?.reset()
-            println("stopRecordScreen success")
+            // Stop and release MediaRecorder properly
+            mMediaRecorder?.apply {
+                try {
+                    stop()
+                } catch (e: Exception) {
+                    Log.e("ScreenRecorder", "Error stopping recorder: ${e.message}")
+                }
+                reset()
+                release()
+            }
+            mMediaRecorder = null
+            
+            // Verify file exists
+            mFileName?.let { path ->
+                val file = File(path)
+                if (file.exists()) {
+                    Log.d("ScreenRecorder", "Video saved successfully: $path (${file.length()} bytes)")
+                    println("stopRecordScreen success - File exists")
+                } else {
+                    Log.e("ScreenRecorder", "Video file does not exist: $path")
+                    println("stopRecordScreen warning - File not found")
+                }
+            }
 
         } catch (e: Exception) {
-            Log.d("--INIT-RECORDER", e.message + "")
+            Log.e("ScreenRecorder", "Error in stopRecordScreen: ${e.message}")
             println("stopRecordScreen error")
             println(e.message)
 
