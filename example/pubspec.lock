@@ -92,22 +92,20 @@ packages:
       path: "../flutter_screen_recording"
       relative: true
     source: path
-    version: "2.0.20"
+    version: "2.0.21"
   flutter_screen_recording_platform_interface:
     dependency: transitive
     description:
-      name: flutter_screen_recording_platform_interface
-      sha256: "9e07f78a2529bc5b6c77d045b392ed4062445543613fcad431c4cc1da57558d7"
-      url: "https://pub.dev"
-    source: hosted
+      path: "../flutter_screen_recording_platform_interface"
+      relative: true
+    source: path
     version: "1.0.3"
   flutter_screen_recording_web:
     dependency: transitive
     description:
-      name: flutter_screen_recording_web
-      sha256: bb19b3875e0d8ddfe009ed42086339f8016df05e685c37ff06cb56e165f2f7fa
-      url: "https://pub.dev"
-    source: hosted
+      path: "../flutter_screen_recording_web"
+      relative: true
+    source: path
     version: "1.0.8"
   flutter_test:
     dependency: "direct dev"
