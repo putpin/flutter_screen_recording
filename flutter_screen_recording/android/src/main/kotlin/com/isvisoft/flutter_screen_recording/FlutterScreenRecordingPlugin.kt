@@ -3,6 +3,7 @@ package com.isvisoft.flutter_screen_recording
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ComponentName
+import android.content.ContentValues
 import android.content.Intent
 import android.content.ServiceConnection
 import android.hardware.display.DisplayManager
@@ -13,6 +14,7 @@ import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
+import android.provider.MediaStore
 import android.os.HandlerThread
 import android.os.IBinder
 import android.util.DisplayMetrics
@@ -310,6 +312,9 @@ class FlutterScreenRecordingPlugin :
             mMediaProjection?.stop()
             mMediaProjection = null
             
+            // Scan file to make it visible to other apps
+            scanMediaFile(mFileName!!)
+            
             Log.d(TAG, "✅ Recording stopped: $mFileName")
         } catch (e: Exception) {
             Log.e(TAG, "Error stopping MediaRecorder: ${e.message}", e)
@@ -601,6 +606,9 @@ class FlutterScreenRecordingPlugin :
             videoEncoderThread?.quitSafely()
             audioEncoderThread?.quitSafely()
             
+            // Scan file to make it visible to other apps
+            scanMediaFile(mFileName!!)
+            
             Log.d(TAG, "✅ Recording stopped with internal audio: $mFileName")
             
             // Verify file
@@ -611,6 +619,61 @@ class FlutterScreenRecordingPlugin :
             
         } catch (e: Exception) {
             Log.e(TAG, "Error stopping recording: ${e.message}", e)
+        }
+    }
+
+    private fun scanMediaFile(filePath: String) {
+        try {
+            val file = File(filePath)
+            if (!file.exists()) {
+                Log.e(TAG, "File does not exist, cannot scan: $filePath")
+                return
+            }
+            
+            val context = pluginBinding!!.applicationContext
+            
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                // For Android 10+, use MediaStore API
+                val contentValues = ContentValues().apply {
+                    put(MediaStore.Video.Media.DISPLAY_NAME, file.name)
+                    put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                    put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/Viz")
+                    put(MediaStore.Video.Media.IS_PENDING, 0)
+                    put(MediaStore.Video.Media.DATE_ADDED, System.currentTimeMillis() / 1000)
+                    put(MediaStore.Video.Media.DATE_MODIFIED, System.currentTimeMillis() / 1000)
+                }
+                
+                val uri = context.contentResolver.insert(
+                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                    contentValues
+                )
+                
+                if (uri != null) {
+                    // Copy file content to MediaStore
+                    context.contentResolver.openOutputStream(uri)?.use { output ->
+                        file.inputStream().use { input ->
+                            input.copyTo(output)
+                        }
+                    }
+                    // Delete original file since it's now in MediaStore
+                    file.delete()
+                    Log.d(TAG, "✅ File added to MediaStore: $uri")
+                } else {
+                    Log.e(TAG, "Failed to insert into MediaStore")
+                }
+            } else {
+                // For Android 9 and below, use MediaScannerConnection
+                @Suppress("DEPRECATION")
+                android.media.MediaScannerConnection.scanFile(
+                    context,
+                    arrayOf(filePath),
+                    arrayOf("video/mp4")
+                ) { path, uri ->
+                    Log.d(TAG, "✅ File scanned: $path -> $uri")
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error scanning media file: ${e.message}", e)
         }
     }
 
