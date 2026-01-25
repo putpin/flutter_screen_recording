@@ -32,16 +32,54 @@ String path = FlutterScreenRecording.stopRecordScreen;
 
 ## Android
 
-Flutter_Screen_Recorder do not request permissions necessary. You can use [Permission_handler](https://pub.dev/packages/permission_handler), a permissions plugin for Flutter.
-Require and add the following permissions in your manifest:
+Flutter_Screen_Recorder does not automatically request permissions. You must request them in your app using [permission_handler](https://pub.dev/packages/permission_handler).
 
-```java
-<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
-<uses-permission android:name="android.permission.WRITE_INTERNAL_STORAGE" />
+### Required Permissions
+
+Add the following permissions in your `android/app/src/main/AndroidManifest.xml`:
+
+```xml
 <uses-permission android:name="android.permission.RECORD_AUDIO" />
+<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" 
+    android:maxSdkVersion="32" />
+<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
+    android:maxSdkVersion="32" />
 ```
 
-In the last Android version is requiered use a foreground service for record the screen, we added the [flutter foreground plugin](https://pub.dev/packages/flutter_foreground_plugin).
+### Request Permissions in Your App
+
+```dart
+import 'package:permission_handler/permission_handler.dart';
+
+Future<void> requestPermissions() async {
+  // Request storage permission (for Android < 13)
+  if (await Permission.storage.isDenied) {
+    await Permission.storage.request();
+  }
+  
+  // Request microphone permission (if recording audio)
+  if (await Permission.microphone.isDenied) {
+    await Permission.microphone.request();
+  }
+  
+  // Request notification permission (Android 13+)
+  if (await Permission.notification.isDenied) {
+    await Permission.notification.request();
+  }
+}
+```
+
+### Video Storage Location
+
+Videos are saved to: `/storage/emulated/0/Movies/ScreenRecordings/`
+
+This location is:
+- ✅ Accessible by file managers
+- ✅ Can be shared directly without FileProvider
+- ✅ Persists after app uninstall (user must delete manually)
+- ✅ Visible in gallery apps
+
+**Note:** In the last Android versions, a foreground service is required for screen recording. This plugin uses [flutter_foreground_task](https://pub.dev/packages/flutter_foreground_task).
 
 ## iOS
 

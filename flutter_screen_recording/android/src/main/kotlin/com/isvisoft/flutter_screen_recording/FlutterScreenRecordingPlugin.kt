@@ -3,6 +3,7 @@ package com.isvisoft.flutter_screen_recording
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ComponentName
+import android.content.ContentValues
 import android.content.Intent
 import android.content.ServiceConnection
 import android.hardware.display.DisplayManager
@@ -13,14 +14,17 @@ import android.media.AudioPlaybackCaptureConfiguration
 import android.media.AudioRecord
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.IBinder
+import android.provider.MediaStore
 import android.util.DisplayMetrics
 import android.util.Log
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import java.io.File
+import java.io.FileOutputStream
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.MethodChannel.MethodCallHandler
@@ -232,21 +236,20 @@ class FlutterScreenRecordingPlugin :
             }
 
             try {
-                // Save to public Movies directory for easy sharing
-                val moviesDir = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    // Android 10+ use MediaStore or app-specific directory
-                    File(pluginBinding!!.applicationContext.getExternalFilesDir(Environment.DIRECTORY_MOVIES), "")
-                } else {
-                    // Before Android 10, use public Movies directory
-                    File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "Vindio")
-                }
+                // Save to a directory that can be shared easily
+                val moviesDir = File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
+                    "ScreenRecordings"
+                )
                 
                 // Create directory if it doesn't exist
                 if (!moviesDir.exists()) {
-                    moviesDir.mkdirs()
+                    val created = moviesDir.mkdirs()
+                    Log.d("ScreenRecorder", "Directory created: $created - ${moviesDir.absolutePath}")
                 }
                 
-                mFileName = File(moviesDir, "$videoName.mp4").absolutePath
+                val videoFile = File(moviesDir, "$videoName.mp4")
+                mFileName = videoFile.absolutePath
                 Log.d("ScreenRecorder", "Saving video to: $mFileName")
             } catch (e: IOException) {
                 Log.e("ScreenRecorder", "Error creating file path: ${e.message}")
@@ -293,7 +296,7 @@ class FlutterScreenRecordingPlugin :
 
     private fun stopRecordScreen() {
         try {
-            println("stopRecordScreen")
+            Log.d("ScreenRecorder", "Stopping screen recording...")
             
             // Stop audio recording if using playback capture
             if (isRecordingAudio) {
@@ -307,30 +310,48 @@ class FlutterScreenRecordingPlugin :
             mMediaRecorder?.apply {
                 try {
                     stop()
+                    Log.d("ScreenRecorder", "MediaRecorder stopped")
+                    
+                    // Give time for file to be flushed to disk
+                    Thread.sleep(500)
+                    
                 } catch (e: Exception) {
                     Log.e("ScreenRecorder", "Error stopping recorder: ${e.message}")
                 }
                 reset()
                 release()
+                Log.d("ScreenRecorder", "MediaRecorder released")
             }
             mMediaRecorder = null
             
-            // Verify file exists
+            // Verify file exists with retry logic
             mFileName?.let { path ->
                 val file = File(path)
-                if (file.exists()) {
-                    Log.d("ScreenRecorder", "Video saved successfully: $path (${file.length()} bytes)")
-                    println("stopRecordScreen success - File exists")
+                var attempts = 0
+                var fileExists = file.exists()
+                
+                // Retry up to 5 times with 200ms delay
+                while (!fileExists && attempts < 5) {
+                    Thread.sleep(200)
+                    fileExists = file.exists()
+                    attempts++
+                    Log.d("ScreenRecorder", "Waiting for file... attempt $attempts")
+                }
+                
+                if (fileExists) {
+                    val fileSize = file.length()
+                    Log.d("ScreenRecorder", "✅ Video saved successfully!")
+                    Log.d("ScreenRecorder", "   Path: $path")
+                    Log.d("ScreenRecorder", "   Size: ${fileSize / 1024 / 1024} MB (${fileSize} bytes)")
+                    Log.d("ScreenRecorder", "   Can read: ${file.canRead()}")
+                    Log.d("ScreenRecorder", "   Parent exists: ${file.parentFile?.exists()}")
                 } else {
-                    Log.e("ScreenRecorder", "Video file does not exist: $path")
-                    println("stopRecordScreen warning - File not found")
+                    Log.e("ScreenRecorder", "❌ Video file does not exist after $attempts attempts: $path")
                 }
             }
 
         } catch (e: Exception) {
-            Log.e("ScreenRecorder", "Error in stopRecordScreen: ${e.message}")
-            println("stopRecordScreen error")
-            println(e.message)
+            Log.e("ScreenRecorder", "Error in stopRecordScreen: ${e.message}", e)
 
         } finally {
             stopScreenSharing()

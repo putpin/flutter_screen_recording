@@ -1,69 +1,69 @@
-# Sửa lỗi chia sẻ file video
+# Sửa lỗi chia sẻ file video - GIẢI PHÁP HOÀN CHỈNH
 
-## Vấn đề
-Khi ghi video xong và cố gắng share, gặp lỗi:
+## ❌ Vấn đề
 ```
-PlatformException(Share failed, /storage/emulated/0/Android/data/com.kapipi.vindio.dev/cache/recording_1769347377072.mp4: The source file doesn't exist
+PlatformException(Share failed, /storage/emulated/0/Android/data/com.app/files/Movies/video.mp4: 
+The source file doesn't exist
 ```
 
-## Nguyên nhân
-1. **File được lưu trong cache directory** - Đây là thư mục private của app, khó access từ bên ngoài
-2. **MediaRecorder chưa được release đúng cách** - File có thể chưa được flush hoàn toàn
-3. **Quyền truy cập file** - Cache directory có thể không share được trực tiếp
+## 🔍 Nguyên nhân gốc rễ
+File được lưu trong **app-specific directory** (`Android/data/com.app/files/`) - đây là thư mục private không thể share trực tiếp với app khác mà không dùng FileProvider.
 
-## Giải pháp đã áp dụng
+## ✅ Giải pháp cuối cùng
 
-### 1. Đổi vị trí lưu file
-Thay vì lưu vào cache directory:
+### 1. Lưu file vào thư mục PUBLIC thực sự
 ```kotlin
-// CŨ (có vấn đề)
-mFileName = pluginBinding!!.applicationContext.externalCacheDir?.absolutePath
-mFileName += "/$videoName.mp4"
+// Lưu vào: /storage/emulated/0/Movies/ScreenRecordings/
+val moviesDir = File(
+    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
+    "ScreenRecordings"
+)
 ```
 
-Giờ lưu vào thư mục Movies public:
+### 2. Thêm delay để file được flush hoàn toàn
 ```kotlin
-// MỚI (đã sửa)
-val moviesDir = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-    // Android 10+ use app-specific external files directory
-    File(pluginBinding!!.applicationContext.getExternalFilesDir(Environment.DIRECTORY_MOVIES), "")
-} else {
-    // Before Android 10, use public Movies directory
-    File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "Vindio")
+stop()
+Thread.sleep(500)  // Đợi file được flush xuống disk
+```
+
+### 3. Verify file với retry logic
+```kotlin
+var attempts = 0
+var fileExists = file.exists()
+
+// Retry lên đến 5 lần với delay 200ms
+while (!fileExists && attempts < 5) {
+    Thread.sleep(200)
+    fileExists = file.exists()
+    attempts++
 }
-
-if (!moviesDir.exists()) {
-    moviesDir.mkdirs()
-}
-
-mFileName = File(moviesDir, "$videoName.mp4").absolutePath
 ```
 
-### 2. Cải thiện việc release MediaRecorder
-```kotlin
-// Properly release MediaRecorder
-mMediaRecorder?.apply {
-    try {
-        stop()
-    } catch (e: Exception) {
-        Log.e("ScreenRecorder", "Error stopping recorder: ${e.message}")
-    }
-    reset()
-    release()  // ← Thêm release() để giải phóng tài nguyên
-}
-mMediaRecorder = null
+### 4. Thêm permissions cần thiết
+```xml
+<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" 
+    android:maxSdkVersion="32" />
+<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
+    android:maxSdkVersion="32" />
 ```
 
-### 3. Verify file tồn tại trước khi trả về
-```kotlin
-// Verify file exists
-mFileName?.let { path ->
-    val file = File(path)
-    if (file.exists()) {
-        Log.d("ScreenRecorder", "Video saved successfully: $path (${file.length()} bytes)")
-    } else {
-        Log.e("ScreenRecorder", "Video file does not exist: $path")
-    }
+### 5. Request permissions trong app
+```dart
+Future<void> requestPermissions() async {
+  // Storage permission (Android < 13)
+  if (await Permission.storage.isDenied) {
+    await Permission.storage.request();
+  }
+  
+  // Microphone (nếu record audio)
+  if (await Permission.microphone.isDenied) {
+    await Permission.microphone.request();
+  }
+  
+  // Notification (Android 13+)
+  if (await Permission.notification.isDenied) {
+    await Permission.notification.request();
+  }
 }
 ```
 
