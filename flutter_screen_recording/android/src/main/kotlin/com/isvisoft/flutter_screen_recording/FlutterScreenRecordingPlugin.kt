@@ -88,10 +88,15 @@ class FlutterScreenRecordingPlugin :
                     override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
 
                         try {
-                            startRecordScreen()
+                            // IMPORTANT: Initialize MediaProjection FIRST before setting up recorder
                             mMediaProjectionCallback = MediaProjectionCallback()
                             mMediaProjection = mProjectionManager.getMediaProjection(resultCode, data!!)
                             mMediaProjection?.registerCallback(mMediaProjectionCallback!!, null)
+                            
+                            // Now setup MediaRecorder with MediaProjection available
+                            startRecordScreen()
+                            
+                            // Create VirtualDisplay with MediaRecorder's surface
                             mVirtualDisplay = createVirtualDisplay()
                             _result.success(true)
 
@@ -236,23 +241,32 @@ class FlutterScreenRecordingPlugin :
             }
 
             try {
-                // Save to a directory that can be shared easily
+                // Use app-specific external files directory (doesn't require permissions)
+                // This is accessible and can be shared via FileProvider or direct file access
                 val moviesDir = File(
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
-                    "ScreenRecordings"
+                    pluginBinding!!.applicationContext.getExternalFilesDir(Environment.DIRECTORY_MOVIES),
+                    ""
                 )
                 
                 // Create directory if it doesn't exist
                 if (!moviesDir.exists()) {
                     val created = moviesDir.mkdirs()
-                    Log.d("ScreenRecorder", "Directory created: $created - ${moviesDir.absolutePath}")
+                    Log.d("ScreenRecorder", "Movies directory created: $created")
+                }
+                
+                // Verify directory is writable
+                if (!moviesDir.canWrite()) {
+                    Log.e("ScreenRecorder", "Directory is not writable: ${moviesDir.absolutePath}")
                 }
                 
                 val videoFile = File(moviesDir, "$videoName.mp4")
                 mFileName = videoFile.absolutePath
-                Log.d("ScreenRecorder", "Saving video to: $mFileName")
-            } catch (e: IOException) {
-                Log.e("ScreenRecorder", "Error creating file path: ${e.message}")
+                Log.d("ScreenRecorder", "Will save video to: $mFileName")
+                Log.d("ScreenRecorder", "Parent directory: ${moviesDir.absolutePath}")
+                Log.d("ScreenRecorder", "Parent exists: ${moviesDir.exists()}")
+                Log.d("ScreenRecorder", "Parent writable: ${moviesDir.canWrite()}")
+            } catch (e: Exception) {
+                Log.e("ScreenRecorder", "Error creating file path: ${e.message}", e)
                 println("Error creating name")
                 return
             }
@@ -284,10 +298,13 @@ class FlutterScreenRecordingPlugin :
             mMediaRecorder?.setVideoFrameRate(30)
 
             mMediaRecorder?.prepare()
+            Log.d("ScreenRecorder", "MediaRecorder prepared successfully")
+            
             mMediaRecorder?.start()
+            Log.d("ScreenRecorder", "MediaRecorder started recording")
 
         } catch (e: Exception) {
-            Log.d("--INIT-RECORDER", e.message + "")
+            Log.e("ScreenRecorder", "Error in startRecordScreen: ${e.message}", e)
             println("Error startRecordScreen")
             println(e.message)
         }
@@ -311,32 +328,27 @@ class FlutterScreenRecordingPlugin :
                 try {
                     stop()
                     Log.d("ScreenRecorder", "MediaRecorder stopped")
-                    
-                    // Give time for file to be flushed to disk
-                    Thread.sleep(500)
-                    
                 } catch (e: Exception) {
                     Log.e("ScreenRecorder", "Error stopping recorder: ${e.message}")
                 }
-                reset()
-                release()
-                Log.d("ScreenRecorder", "MediaRecorder released")
+                
+                try {
+                    reset()
+                    release()
+                    Log.d("ScreenRecorder", "MediaRecorder released")
+                } catch (e: Exception) {
+                    Log.e("ScreenRecorder", "Error releasing recorder: ${e.message}")
+                }
             }
             mMediaRecorder = null
             
-            // Verify file exists with retry logic
+            // Wait for file to be fully written
+            Thread.sleep(1000)
+            
+            // Verify file exists
             mFileName?.let { path ->
                 val file = File(path)
-                var attempts = 0
-                var fileExists = file.exists()
-                
-                // Retry up to 5 times with 200ms delay
-                while (!fileExists && attempts < 5) {
-                    Thread.sleep(200)
-                    fileExists = file.exists()
-                    attempts++
-                    Log.d("ScreenRecorder", "Waiting for file... attempt $attempts")
-                }
+                val fileExists = file.exists()
                 
                 if (fileExists) {
                     val fileSize = file.length()
@@ -344,9 +356,22 @@ class FlutterScreenRecordingPlugin :
                     Log.d("ScreenRecorder", "   Path: $path")
                     Log.d("ScreenRecorder", "   Size: ${fileSize / 1024 / 1024} MB (${fileSize} bytes)")
                     Log.d("ScreenRecorder", "   Can read: ${file.canRead()}")
+                    Log.d("ScreenRecorder", "   Parent: ${file.parentFile?.absolutePath}")
                     Log.d("ScreenRecorder", "   Parent exists: ${file.parentFile?.exists()}")
+                    
+                    if (fileSize == 0L) {
+                        Log.e("ScreenRecorder", "⚠️ Warning: Video file size is 0 bytes!")
+                    }
                 } else {
-                    Log.e("ScreenRecorder", "❌ Video file does not exist after $attempts attempts: $path")
+                    Log.e("ScreenRecorder", "❌ Video file does not exist: $path")
+                    Log.e("ScreenRecorder", "   Parent: ${file.parentFile?.absolutePath}")
+                    Log.e("ScreenRecorder", "   Parent exists: ${file.parentFile?.exists()}")
+                    Log.e("ScreenRecorder", "   Parent writable: ${file.parentFile?.canWrite()}")
+                    
+                    // List files in parent directory
+                    file.parentFile?.listFiles()?.forEach { f ->
+                        Log.d("ScreenRecorder", "   Found file: ${f.name} (${f.length()} bytes)")
+                    }
                 }
             }
 

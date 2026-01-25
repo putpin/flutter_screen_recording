@@ -18,11 +18,6 @@ class _MyAppState extends State<MyApp> {
 
   requestPermissions() async {
     if (!kIsWeb) {
-      // Request storage permission (Android < 13)
-      if (await Permission.storage.isDenied) {
-        await Permission.storage.request();
-      }
-
       // Request notification permission (Android 13+)
       if (await Permission.notification.isDenied) {
         await Permission.notification.request();
