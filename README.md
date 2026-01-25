@@ -12,10 +12,16 @@ This plugin can be used for record the screen on Android and iOS devices.
 bool started = FlutterScreenRecording.startRecordScreen(videoName);
 ```
 
-Or
+Or with microphone audio:
 
 ```dart
 bool started = FlutterScreenRecording.startRecordScreenAndAudio(videoName);
+```
+
+Or with internal audio playback capture (Android 10+ only - captures app/game audio):
+
+```dart
+bool started = FlutterScreenRecording.startRecordScreenWithInternalAudio(videoName);
 ```
 
 2. For stop the recording

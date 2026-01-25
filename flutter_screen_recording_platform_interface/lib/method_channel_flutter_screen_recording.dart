@@ -37,6 +37,21 @@ class MethodChannelFlutterScreenRecording
     return start;
   }
 
+  Future<bool> startRecordScreenWithInternalAudio(
+    String name, {
+    String notificationTitle = "",
+    String notificationMessage = "",
+  }) async {
+    final bool start = await _channel.invokeMethod('startRecordScreen', {
+      "name": name,
+      "audio": false,
+      "audioPlaybackCapture": true,
+      "title": notificationTitle,
+      "message": notificationMessage,
+    });
+    return start;
+  }
+
   Future<String> get stopRecordScreen async {
     final String path = await _channel.invokeMethod('stopRecordScreen');
     return path;

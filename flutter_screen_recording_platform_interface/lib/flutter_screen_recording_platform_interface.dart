@@ -43,6 +43,14 @@ abstract class FlutterScreenRecordingPlatform extends PlatformInterface {
     throw UnimplementedError();
   }
 
+  Future<bool> startRecordScreenWithInternalAudio(
+    String name, {
+    String notificationTitle = "",
+    String notificationMessage = "",
+  }) {
+    throw UnimplementedError();
+  }
+
   Future<String> get stopRecordScreen {
     throw UnimplementedError();
   }

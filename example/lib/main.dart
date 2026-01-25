@@ -68,15 +68,24 @@ class _MyAppState extends State<MyApp> {
                 ? Center(
                     child: ElevatedButton(
                       child: Text("Record Screen"),
-                      onPressed: () => startScreenRecord(false),
+                      onPressed: () => startScreenRecord(false, false),
                     ),
                   )
                 : Container(),
             !recording
                 ? Center(
                     child: ElevatedButton(
-                      child: Text("Record Screen & audio"),
-                      onPressed: () => startScreenRecord(true),
+                      child: Text("Record Screen & Microphone"),
+                      onPressed: () => startScreenRecord(true, false),
+                    ),
+                  )
+                : Container(),
+            !recording
+                ? Center(
+                    child: ElevatedButton(
+                      child:
+                          Text("Record Screen & Internal Audio (Android 10+)"),
+                      onPressed: () => startScreenRecord(false, true),
                     ),
                   )
                 : Center(
@@ -91,10 +100,16 @@ class _MyAppState extends State<MyApp> {
     );
   }
 
-  startScreenRecord(bool audio) async {
+  startScreenRecord(bool audio, bool internalAudio) async {
     bool start = false;
 
-    if (audio) {
+    if (internalAudio) {
+      start = await FlutterScreenRecording.startRecordScreenWithInternalAudio(
+        "Title",
+        titleNotification: "titleNotification",
+        messageNotification: "messageNotification",
+      );
+    } else if (audio) {
       start = await FlutterScreenRecording.startRecordScreenAndAudio(
         "Title",
         titleNotification: "titleNotification",
