@@ -632,45 +632,14 @@ class FlutterScreenRecordingPlugin :
             
             val context = pluginBinding!!.applicationContext
             
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                // For Android 10+, use MediaStore API
-                val contentValues = ContentValues().apply {
-                    put(MediaStore.Video.Media.DISPLAY_NAME, file.name)
-                    put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                    put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/Viz")
-                    put(MediaStore.Video.Media.IS_PENDING, 0)
-                    put(MediaStore.Video.Media.DATE_ADDED, System.currentTimeMillis() / 1000)
-                    put(MediaStore.Video.Media.DATE_MODIFIED, System.currentTimeMillis() / 1000)
-                }
-                
-                val uri = context.contentResolver.insert(
-                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
-                    contentValues
-                )
-                
-                if (uri != null) {
-                    // Copy file content to MediaStore
-                    context.contentResolver.openOutputStream(uri)?.use { output ->
-                        file.inputStream().use { input ->
-                            input.copyTo(output)
-                        }
-                    }
-                    // Delete original file since it's now in MediaStore
-                    file.delete()
-                    Log.d(TAG, "✅ File added to MediaStore: $uri")
-                } else {
-                    Log.e(TAG, "Failed to insert into MediaStore")
-                }
-            } else {
-                // For Android 9 and below, use MediaScannerConnection
-                @Suppress("DEPRECATION")
-                android.media.MediaScannerConnection.scanFile(
-                    context,
-                    arrayOf(filePath),
-                    arrayOf("video/mp4")
-                ) { path, uri ->
-                    Log.d(TAG, "✅ File scanned: $path -> $uri")
-                }
+            // Use MediaScannerConnection to scan the existing file
+            // This works for all Android versions and doesn't duplicate the file
+            android.media.MediaScannerConnection.scanFile(
+                context,
+                arrayOf(filePath),
+                arrayOf("video/mp4")
+            ) { path, uri ->
+                Log.d(TAG, "✅ File scanned: $path -> $uri")
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error scanning media file: ${e.message}", e)
